@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.36;
 
-import {ERC20Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import {
     ERC20VotesUpgradeable
 } from "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC20VotesUpgradeable.sol";
@@ -13,8 +12,8 @@ import {
 } from "@openzeppelin/contracts-upgradeable/access/extensions/AccessControlDefaultAdminRulesUpgradeable.sol";
 
 /// @title STRN fixed-supply token
-/// @notice Transparent-proxy implementation. Privileged seizure works during pause.
-/// @dev Timestamp votes exclude staking backing and seized balances. No public mint/burn or UUPS surface.
+/// @notice Transparent-proxy implementation.
+/// @dev Timestamp votes exclude staking backing. No public mint/burn, seizure, or UUPS surface.
 contract STRN is ERC20VotesUpgradeable, PausableUpgradeable, AccessControlDefaultAdminRulesUpgradeable {
     using Checkpoints for Checkpoints.Trace208;
 
@@ -107,24 +106,6 @@ contract STRN is ERC20VotesUpgradeable, PausableUpgradeable, AccessControlDefaul
         }
     }
 
-    /// @notice Confiscate a positive amount from a blacklisted source to the configured recipient.
-    /// @dev Deliberate pause/source-blacklist bypass, with no external call or allowance modification.
-    function seize(address from, uint256 amount) external onlyRole(SEIZER_ROLE) {
-        if (isProtectedStakingCustody(from)) revert ProtectedStakingCustody(from);
-        if (!isBlacklisted(from)) revert AccountNotBlacklisted(from);
-        address recipient = seizureRecipient();
-        if (from == recipient || amount == 0) revert InvalidSeizure();
-        _requireNotBlacklisted(recipient);
-        _requireAvailable(from, amount);
-        STRNStorage storage $ = _getSTRNStorage();
-        ERC20Upgradeable._update(from, recipient, amount);
-        $.recovered[recipient] += amount;
-        $.recoveredTotal += amount;
-        _moveDelegateVotes(delegates(from), address(0), amount);
-        _checkpointRecovery();
-        emit Seized(_msgSender(), from, recipient, amount);
-    }
-
     function _update(address from, address to, uint256 value) internal override {
         _requireNotPaused();
         _requireNotBlacklisted(_msgSender());
@@ -132,21 +113,6 @@ contract STRN is ERC20VotesUpgradeable, PausableUpgradeable, AccessControlDefaul
         _requireNotBlacklisted(to);
         if (from != address(0)) _requireAvailable(from, value);
         super._update(from, to, value);
-    }
-
-    /// @notice Release a specified seized balance immediately under separate authority, including during pause.
-    function releaseRecovered(address custodian, address recipient, uint256 amount) external onlyRole(RELEASER_ROLE) {
-        _validateAddress(recipient);
-        _requireNotBlacklisted(recipient);
-        if (isProtectedStakingCustody(recipient)) revert ProtectedStakingCustody(recipient);
-        STRNStorage storage $ = _getSTRNStorage();
-        if (amount == 0 || amount > $.recovered[custodian] || custodian == recipient) revert InvalidRelease();
-        $.recovered[custodian] -= amount;
-        $.recoveredTotal -= amount;
-        ERC20Upgradeable._update(custodian, recipient, amount);
-        _moveDelegateVotes(address(0), delegates(recipient), amount);
-        _checkpointRecovery();
-        emit RecoveryReleased(custodian, recipient, amount);
     }
 
     function recoveredBalanceOf(address account) public view returns (uint256) {
@@ -169,10 +135,6 @@ contract STRN is ERC20VotesUpgradeable, PausableUpgradeable, AccessControlDefaul
         return "mode=timestamp";
     }
 
-    function _checkpointRecovery() private {
-        _getSTRNStorage().recoveryCheckpoints.push(clock(), SafeCast.toUint208(recoveredPrincipal()));
-    }
-
     function _requireAvailable(address account, uint256 amount) private view {
         uint256 locked = recoveredBalanceOf(account);
         if (locked != 0 && amount > balanceOf(account) - locked) revert RecoveryBalanceLocked(account);
@@ -189,7 +151,7 @@ contract STRN is ERC20VotesUpgradeable, PausableUpgradeable, AccessControlDefaul
         super._delegate(account, delegatee);
     }
 
-    /// @notice Only the parameter manager can redirect future seizures; existing balances do not move.
+    /// @notice Only the parameter manager can update the staking surplus recovery destination.
     function setSeizureRecipient(address newRecipient) external onlyRole(PARAMETER_MANAGER_ROLE) {
         _validateAddress(newRecipient);
         _requireNotBlacklisted(newRecipient);

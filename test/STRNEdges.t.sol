@@ -45,18 +45,16 @@ contract STRNEdges is STRNFixture {
         token.pause();
         vm.expectRevert();
         token.setBlacklisted(bob, true);
-        vm.expectRevert();
-        token.seize(bob, 1);
         vm.stopPrank();
         vm.startPrank(bob);
         token.setBlacklisted(alice, true);
         vm.expectRevert();
         token.unpause();
-        vm.expectRevert();
-        token.seize(alice, 1);
         vm.stopPrank();
         vm.prank(spender);
-        token.seize(alice, 1);
+        (bool ok, bytes memory ret) = address(token).call(abi.encodeWithSignature("seize(address,uint256)", alice, 1));
+        assertFalse(ok);
+        assertEq(ret.length, 0);
         vm.prank(admin);
         vm.expectRevert(STRN.CannotBlacklistAdmin.selector);
         token.setBlacklisted(admin, true);
@@ -127,16 +125,13 @@ contract STRNEdges is STRNFixture {
         token.transfer(bob, 0);
     }
 
-    function testSeizedSourceApprovalsRemainExplicitlyRestorable() public {
+    function testBlacklistedSourceApprovalsRemainExplicitlyRestorable() public {
         vm.prank(alice);
         token.approve(spender, 50);
         vm.startPrank(admin);
         token.setBlacklisted(alice, true);
-        token.seize(alice, 1000 ether);
         token.setBlacklisted(alice, false);
         vm.stopPrank();
-        vm.prank(treasury);
-        token.transfer(alice, 50);
         vm.prank(spender);
         token.transferFrom(alice, bob, 50);
         assertEq(token.balanceOf(bob), 50);

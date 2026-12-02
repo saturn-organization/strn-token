@@ -202,8 +202,10 @@ contract StakedSTRNTest is StakedSTRNFixture {
         assertEq(token.balanceOf(address(stakeToken)), 10_000 ether);
         vm.startPrank(admin);
         token.setBlacklisted(address(stakeToken), true);
-        vm.expectRevert();
-        token.seize(address(stakeToken), 1);
+        (bool ok, bytes memory ret) =
+            address(token).call(abi.encodeWithSignature("seize(address,uint256)", address(stakeToken), 1));
+        assertFalse(ok);
+        assertEq(ret.length, 0);
         vm.stopPrank();
         vm.warp(end);
         vm.prank(recovery);

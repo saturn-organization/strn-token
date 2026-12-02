@@ -28,17 +28,6 @@ contract STRNGas is STRNFixture {
         vm.snapshotGasLastCall("STRN", "transfer_delegated_new_checkpoint");
     }
 
-    function testGasRelease() public {
-        vm.startPrank(admin);
-        token.grantRole(token.RELEASER_ROLE(), admin);
-        token.setBlacklisted(alice, true);
-        token.seize(alice, 1 ether);
-        vm.warp(block.timestamp + 1);
-        token.releaseRecovered(recipient, bob, 1 ether);
-        vm.snapshotGasLastCall("STRN", "release_recovered");
-        vm.stopPrank();
-    }
-
     function testGasApprove() public {
         vm.prank(alice);
         token.approve(spender, 10 ether);
@@ -59,15 +48,6 @@ contract STRNGas is STRNFixture {
         vm.prank(spender);
         token.transferFrom(alice, bob, 1 ether);
         vm.snapshotGasLastCall("STRN", "transferFrom_infinite");
-    }
-
-    function testGasSeizeWhilePaused() public {
-        vm.startPrank(admin);
-        token.setBlacklisted(alice, true);
-        token.pause();
-        token.seize(alice, 1 ether);
-        vm.snapshotGasLastCall("STRN", "seize_paused");
-        vm.stopPrank();
     }
 
     function testGasPause() public {
