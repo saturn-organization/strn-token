@@ -190,45 +190,30 @@ contract STRNTest is STRNFixture {
         token.approve(bob, 0);
     }
 
-    function testFuzzSeize(uint256 amount, bool paused_) public {
-        amount = bound(amount, 1, 1000 ether);
-        vm.prank(alice);
-        token.approve(spender, type(uint256).max);
+    function testRetiredSeizeAndReleaseSelectorsRevert() public {
         vm.startPrank(admin);
         token.setBlacklisted(alice, true);
-        if (paused_) token.pause();
-        vm.expectEmit(true, true, false, true, address(token));
-        emit Transfer(alice, recipient, amount);
-        vm.expectEmit(true, true, true, true, address(token));
-        emit Seized(admin, alice, recipient, amount);
-        token.seize(alice, amount);
+        token.grantRole(token.SEIZER_ROLE(), spender);
+        token.grantRole(token.RELEASER_ROLE(), spender);
         vm.stopPrank();
-        assertEq(token.balanceOf(alice), 1000 ether - amount);
-        assertEq(token.balanceOf(recipient), amount);
-        assertEq(token.allowance(alice, spender), type(uint256).max);
-        assertTrue(token.isBlacklisted(alice));
-        assertEq(token.totalSupply(), token.INITIAL_SUPPLY());
-    }
-    event Transfer(address indexed from, address indexed to, uint256 value);
-    event Seized(address indexed operator, address indexed from, address indexed recipient, uint256 amount);
 
-    function testSeizureFailures() public {
-        vm.startPrank(admin);
-        vm.expectRevert();
-        token.seize(alice, 1);
-        token.setBlacklisted(alice, true);
-        vm.expectRevert();
-        token.seize(alice, 0);
-        vm.expectRevert();
-        token.seize(alice, 1001 ether);
-        token.setBlacklisted(recipient, true);
-        vm.expectRevert();
-        token.seize(alice, 1);
-        vm.expectRevert();
-        token.seize(recipient, 1);
-        vm.stopPrank();
+        bytes[2] memory calls = [
+            abi.encodeWithSignature("seize(address,uint256)", alice, 1 ether),
+            abi.encodeWithSignature("releaseRecovered(address,address,uint256)", recipient, bob, 1 ether)
+        ];
+        address[3] memory callers = [admin, spender, alice];
+        for (uint256 i; i < callers.length; ++i) {
+            for (uint256 j; j < calls.length; ++j) {
+                vm.prank(callers[i]);
+                (bool ok, bytes memory result) = address(token).call(calls[j]);
+                assertFalse(ok);
+                assertEq(result.length, 0);
+            }
+        }
+        assertTrue(token.isBlacklisted(alice));
         assertEq(token.balanceOf(alice), 1000 ether);
         assertEq(token.balanceOf(recipient), 0);
+        assertEq(token.recoveredPrincipal(), 0);
     }
 
     function testFuzzUnauthorized(address attacker) public {
@@ -241,8 +226,6 @@ contract STRNTest is STRNFixture {
         token.unpause();
         vm.expectRevert();
         token.setBlacklisted(alice, true);
-        vm.expectRevert();
-        token.seize(alice, 1);
         vm.expectRevert();
         token.grantRole(role, attacker);
         vm.expectRevert();
@@ -348,8 +331,10 @@ contract STRNTest is STRNFixture {
         vm.expectRevert();
         token.initialize(bob, bob, bob, 0);
         vm.prank(admin);
-        token.seize(alice, 1);
-        assertEq(token.balanceOf(spender), 1);
+        (bool ok, bytes memory ret) = address(token).call(abi.encodeWithSignature("seize(address,uint256)", alice, 1));
+        assertFalse(ok);
+        assertEq(ret.length, 0);
+        assertEq(token.balanceOf(spender), 0);
         assertEq(token.balanceOf(treasury), token.INITIAL_SUPPLY() - 1000 ether);
         assertEq(token.balanceOf(bob), 0);
         assertEq(upgraded.marker(), 99);
@@ -357,11 +342,13 @@ contract STRNTest is STRNFixture {
     }
 
     function testNoMintBurnOrUUPS() public {
-        bytes[4] memory calls = [
+        bytes[6] memory calls = [
             abi.encodeWithSignature("mint(address,uint256)", alice, 1),
             abi.encodeWithSignature("burn(uint256)", 1),
             abi.encodeWithSignature("burnFrom(address,uint256)", alice, 1),
-            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", address(implementation), bytes(""))
+            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", address(implementation), bytes("")),
+            abi.encodeWithSignature("seize(address,uint256)", alice, 1),
+            abi.encodeWithSignature("releaseRecovered(address,address,uint256)", recipient, bob, 1)
         ];
         vm.startPrank(admin);
         for (uint256 i; i < calls.length; i++) {

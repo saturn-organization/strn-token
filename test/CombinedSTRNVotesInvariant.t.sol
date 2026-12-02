@@ -82,19 +82,18 @@ contract CombinedVotesHandler is Test {
             uint256 amount = bound(raw, 1, free);
             vm.startPrank(admin);
             token.setBlacklisted(actors[who], true);
-            token.seize(actors[who], amount);
+            (bool ok, bytes memory result) =
+                address(token).call(abi.encodeWithSignature("seize(address,uint256)", actors[who], amount));
+            assertFalse(ok);
+            assertEq(result.length, 0);
             token.setBlacklisted(actors[who], false);
             vm.stopPrank();
-            liquid[who] -= amount;
-            liquid[3] += amount;
-            locked[3] += amount;
-        } else if (op == 5 && to != 3 && locked[3] != 0) {
-            uint256 amount = bound(raw, 1, locked[3]);
+        } else if (op == 5 && to != 3) {
             vm.prank(admin);
-            token.releaseRecovered(actors[3], actors[to], amount);
-            locked[3] -= amount;
-            liquid[3] -= amount;
-            liquid[to] += amount;
+            (bool ok, bytes memory result) = address(token)
+                .call(abi.encodeWithSignature("releaseRecovered(address,address,uint256)", actors[3], actors[to], 1));
+            assertFalse(ok);
+            assertEq(result.length, 0);
         } else if ((op == 6 || op == 7 || op == 8) && claims.length != 0) {
             uint256 index = raw % claims.length;
             Claim storage p = claims[index];

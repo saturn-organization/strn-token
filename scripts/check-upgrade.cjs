@@ -152,32 +152,45 @@ for (const item of abi.filter((x) => x.type !== "constructor"))
     nextAbi.some((x) => JSON.stringify(x) === JSON.stringify(item)),
     `ABI removed: ${item.name}`,
   );
-for (const name of ["mint", "burn", "burnFrom", "upgradeToAndCall", "permit"])
+for (const name of [
+  "mint",
+  "burn",
+  "burnFrom",
+  "upgradeToAndCall",
+  "permit",
+  "seize",
+  "releaseRecovered",
+])
   assert.ok(!abi.some((x) => x.type === "function" && x.name === name));
-// Frozen baselines are never silently overwritten. Run --write-baseline only when intentionally accepting v1.
-const write = process.argv.includes("--write-baseline");
-for (const [name, value] of [
-  ["STRN.abi.json", abi],
-  ["STRN.storage.json", layout],
-]) {
-  const file = "verification/baselines/" + name;
-  if (write) {
-    const original = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (name.includes("abi"))
-      for (const item of original.filter((x) => x.type !== "constructor"))
-        assert.ok(
-          value.some((x) => JSON.stringify(x) === JSON.stringify(item)),
-          `Existing ABI removed: ${item.name}`,
-        );
-    else oz.assertStorageUpgradeSafe(original, value, {});
-    fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
-  } else {
-    const original = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (name.includes("abi"))
-      assert.deepEqual(value, original, "v1 ABI changed");
-    else oz.assertStorageUpgradeSafe(original, value, {});
-  }
-}
+// Keep the deployed ABI and storage baselines frozen; only seize and releaseRecovered are retired.
+assert.ok(
+  !process.argv.includes("--write-baseline"),
+  "Keep deployed STRN ABI and storage baselines frozen",
+);
+const retired = new Set([
+  "seize(address,uint256)",
+  "releaseRecovered(address,address,uint256)",
+]);
+const sig = (item) =>
+  `${item.name}(${item.inputs.map(({ type }) => type).join(",")})`;
+const isRetired = (item) => item.type === "function" && retired.has(sig(item));
+const frozenAbi = JSON.parse(
+  fs.readFileSync("verification/baselines/STRN.abi.json", "utf8"),
+);
+assert.equal(
+  frozenAbi.filter(isRetired).length,
+  retired.size,
+  "Missing retired functions in baseline ABI",
+);
+assert.deepEqual(
+  abi,
+  frozenAbi.filter((item) => !isRetired(item)),
+  "STRN ABI changed beyond retired seizure functions",
+);
+const frozenLayout = JSON.parse(
+  fs.readFileSync("verification/baselines/STRN.storage.json", "utf8"),
+);
+oz.assertStorageUpgradeSafe(frozenLayout, layout, {});
 // Ordinary verification does not emit or overwrite evidence.
 if (process.env.STRN_EVIDENCE_DIR) {
   const dir = process.env.STRN_EVIDENCE_DIR;

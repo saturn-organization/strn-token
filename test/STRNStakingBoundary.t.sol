@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.36;
 import {STRNFixture} from "./STRN.t.sol";
-import {STRN} from "../src/STRN.sol";
 import {StakingBoundary} from "./fixtures/StakingBoundary.sol";
 
 contract STRNStakingBoundaryTest is STRNFixture {
@@ -25,8 +24,10 @@ contract STRNStakingBoundaryTest is STRNFixture {
         token.setBlacklisted(alice, true);
         token.setBlacklisted(address(staking), true);
         token.pause();
-        vm.expectRevert(abi.encodeWithSelector(STRN.ProtectedStakingCustody.selector, address(staking)));
-        token.seize(address(staking), 100);
+        (bool ok, bytes memory ret) =
+            address(token).call(abi.encodeWithSignature("seize(address,uint256)", address(staking), 100));
+        assertFalse(ok);
+        assertEq(ret.length, 0);
         staking.recoverPosition(first);
         vm.stopPrank();
         (address owner, uint256 principal, uint256 unlockAt, uint256 rewardRecord) = staking.positions(first);

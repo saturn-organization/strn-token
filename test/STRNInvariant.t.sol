@@ -88,18 +88,13 @@ contract STRNHandler is Test {
         check();
     }
 
-    function seize(uint8 a, uint256 raw, bool validAmount) external {
+    function tryRetiredSeize(uint8 a, uint256 raw, bool validAmount) external {
         uint256 i = a % 5;
         uint256 n = validAmount ? bound(raw, 0, balances[i]) : raw;
-        bool expected = blocked[i] && i != recovery && !blocked[recovery] && !protectedCustody[i] && n > 0
-            && n <= balances[i] - locked[i];
-        (bool ok,) = address(token).call(abi.encodeCall(token.seize, (actors[i], n)));
-        _outcome(ok, expected);
-        if (ok) {
-            balances[i] -= n;
-            balances[recovery] += n;
-            locked[recovery] += n;
-        }
+        (bool ok, bytes memory result) =
+            address(token).call(abi.encodeWithSignature("seize(address,uint256)", actors[i], n));
+        _outcome(ok, false);
+        assertEq(result.length, 0);
         check();
     }
 
@@ -135,18 +130,13 @@ contract STRNHandler is Test {
         check();
     }
 
-    function release(uint8 a, uint8 b, uint256 raw) external {
+    function tryRetiredRelease(uint8 a, uint8 b, uint256 raw) external {
         uint256 i = a % 5;
         uint256 j = b % 5;
-        uint256 n = bound(raw, 0, locked[i]);
-        bool expected = i != j && n > 0 && !blocked[j] && !protectedCustody[j];
-        (bool ok,) = address(token).call(abi.encodeCall(token.releaseRecovered, (actors[i], actors[j], n)));
-        _outcome(ok, expected);
-        if (ok) {
-            locked[i] -= n;
-            balances[i] -= n;
-            balances[j] += n;
-        }
+        (bool ok, bytes memory result) = address(token)
+            .call(abi.encodeWithSignature("releaseRecovered(address,address,uint256)", actors[i], actors[j], raw));
+        _outcome(ok, false);
+        assertEq(result.length, 0);
         check();
     }
 
@@ -171,7 +161,7 @@ contract STRNHandler is Test {
         bytes memory data;
         if (kind % 8 == 0) data = abi.encodeCall(token.grantRole, (token.SEIZER_ROLE(), actors[i]));
         else if (kind % 8 == 1) data = abi.encodeCall(token.pause, ());
-        else if (kind % 8 == 2) data = abi.encodeCall(token.seize, (actors[0], 1));
+        else if (kind % 8 == 2) data = abi.encodeWithSignature("seize(address,uint256)", actors[0], 1);
         else if (kind % 8 == 3) data = abi.encodeCall(token.initialize, (actors[i], actors[i], actors[i], uint48(0)));
         else if (kind % 8 == 4) data = abi.encodeCall(token.setSeizureRecipient, (actors[i]));
         else if (kind % 8 == 5) data = abi.encodeCall(token.setStakingCustodyProtection, (actors[i], true));
@@ -255,12 +245,12 @@ contract STRNInvariant is StdInvariant, Test {
         selectors[2] = handler.spend.selector;
         selectors[3] = handler.blacklist.selector;
         selectors[4] = handler.togglePause.selector;
-        selectors[5] = handler.seize.selector;
+        selectors[5] = handler.tryRetiredSeize.selector;
         selectors[6] = handler.attack.selector;
         selectors[7] = handler.setRecovery.selector;
         selectors[8] = handler.protectCustody.selector;
         selectors[9] = handler.delegate.selector;
-        selectors[10] = handler.release.selector;
+        selectors[10] = handler.tryRetiredRelease.selector;
         selectors[11] = handler.advanceTime.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
