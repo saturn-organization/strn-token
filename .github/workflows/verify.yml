@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      ethereum_fork:
+        description: Rehearse the STRN operations scripts on pinned Ethereum state
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,3 +57,23 @@ jobs:
 
       - name: Verify gas baseline guard
         run: python3 scripts/test-gas-verification.py
+
+  ethereum-fork:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ethereum_fork }}
+    name: STRN upgrade script Ethereum rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09 # v1
+        with:
+          version: v1.8.1
+
+      - name: Rehearse the exact scripts
+        env:
+          STRN_ETHEREUM_RPC_URL: https://eth.drpc.org
+        run: forge test --match-contract '^STRNUpgradeScriptForkTest$' --gas-snapshot-emit false -v
