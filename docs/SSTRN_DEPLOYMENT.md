@@ -1,6 +1,8 @@
 # sSTRN offline deployment and product integration
 
-The Ethereum input manifest and unapproved operator candidates are documented in [config/README.md](../config/README.md). Run its readiness check before preparing the explicit recipe arguments.
+_Status: `sSTRN` (`0xeb3d647ab9334e2f9d4e1d929bdaa0bdc0eb6096`, implementation `0x5f158cc30c657e403d449f8c6dfef86ce6f03a65`) is audited ([September 2026 Pashov report](../audits/Pashov-STRN-security-review-2026-09-29.pdf)) and deployed on Ethereum mainnet, and is currently inactive (`totalSupply == 0`, staking custody protection disabled) pending activation review._
+
+The Ethereum input manifest and historical candidate addresses are documented in [config/README.md](../config/README.md). Run its readiness check before preparing explicit recipe arguments for any fresh deployment.
 
 The recipes do not broadcast or sign transactions, and no sUSDat integration is implemented. The manifest contains public governance candidates, while operational inputs and production approvals remain incomplete. Use a reviewed existing STRN proxy and authentic five-day timelock on a chain supporting Cancun/EIP-1153. Confirm the timelock already administers STRN. The initial deployment duration is 120 days (10,368,000 seconds), recorded in config/ethereum.json. Pass it explicitly to the deployment recipe; the manifest does not automatically populate Solidity arguments. Future duration changes affect new stakes and renewals only, never existing unlock dates.
 

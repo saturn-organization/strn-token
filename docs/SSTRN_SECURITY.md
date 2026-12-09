@@ -1,6 +1,6 @@
 # sSTRN security and integration review map
 
-Read [the concrete specification](SSTRN_SPEC.md) first. This is a built/tested candidate, not independent audit approval. Both tokens have committed ABI/storage baselines; compatibility checks do not establish semantic safety for arbitrary upgrades.
+Read [the concrete specification](SSTRN_SPEC.md) first. Audited by Pashov Audit Group ([audits/README.md](../audits/README.md)); deployed on Ethereum mainnet (`0xeb3d647ab9334e2f9d4e1d929bdaa0bdc0eb6096`) and currently inactive (`totalSupply == 0`, staking custody protection disabled). Both tokens have committed ABI/storage baselines; compatibility checks do not establish semantic safety for arbitrary upgrades.
 
 | Boundary                 | Control                                                                                                                        | Residual trust / audit focus                                                                                          |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -18,7 +18,7 @@ Read [the concrete specification](SSTRN_SPEC.md) first. This is a built/tested c
 
 ## External accounting boundary
 
-Points and rewards require an external indexer and funded distributor. Principal is never reward funding. See [seasonal accounting](INTEGRATION_REQUIREMENTS.md#seasonal-accounting) and [points recovery](INTEGRATION_REQUIREMENTS.md#points-treatment-after-seizure) for event reconstruction, duplicate-claim prevention, case decisions and reorganization handling. These controls are not implemented by the token contracts.
+Points and rewards require an external indexer and funded distributor. Principal is never reward funding. See [seasonal accounting](INTEGRATION_REQUIREMENTS.md#seasonal-accounting) and [points recovery](INTEGRATION_REQUIREMENTS.md#points-treatment-after-recovery) for event reconstruction, duplicate-claim prevention, case decisions and reorganization handling. These controls are not implemented by the token contracts.
 
 ## Static-analysis triage
 

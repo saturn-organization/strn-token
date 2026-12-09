@@ -1,8 +1,11 @@
-# Proposed STRN + sSTRN external audit scope
+# STRN + sSTRN audit scope
 
-This is a review proposal, not an external audit report or launch approval. Agree the final scope with the auditor and identify both the reviewed commit and the remediation commit. The evidence package records the exact clean source commit and dependency revisions; a branch name alone is not an audit identifier.
+This document records the scope used for the completed Pashov Audit Group security reviews of `STRN` and `sSTRN`:
 
-The joint review covers [STRN](SPEC.md) and [sSTRN](SSTRN_SPEC.md), their interaction, privileged controls and initialization. See the staking [security](SSTRN_SECURITY.md) and [deployment](SSTRN_DEPLOYMENT.md) documentation.
+- **Initial joint review (September 2026):** commit `f10043709beb17ba324de4e6e7cde31bf0aca978` (`audit/strn-v1`) — [report](../audits/Pashov-STRN-security-review-2026-09-29.pdf).
+- **Liquid `STRN` seizure-removal upgrade review (December 2026):** commit `2893157a71a5bc8e1b2fbacc098d2c203d5e6e92` (`audit/strn-remove-seizure`), removing `seize(address,uint256)` and `releaseRecovered(address,address,uint256)` from `src/STRN.sol` — [report](../audits/Pashov-STRN-seizure-removal-security-review-2026-12-03.pdf).
+
+See [audits/README.md](../audits/README.md) for full dispositions and deployed Ethereum mainnet correspondence. The sections below describe the joint review boundary for [STRN](SPEC.md) and [sSTRN](SSTRN_SPEC.md), their interaction, privileged controls and initialization. See the staking [security](SSTRN_SECURITY.md) and [deployment](SSTRN_DEPLOYMENT.md) documentation.
 
 ## Components
 
@@ -16,9 +19,9 @@ Tests, fixtures, verification scripts and `verification/baselines/` support revi
 
 ## Required properties and privileged powers
 
-- Initialization creates exactly one billion STRN; ordinary operations and seizure preserve total supply. Initialization cannot be repeated.
+- Initialization creates exactly one billion STRN; ordinary operations preserve total supply. Initialization cannot be repeated.
 - Transfers enforce the documented pause and blacklist policy for caller, source and destination. Standard approvals survive restriction changes; rejected transactions preserve state.
-- Seizure is separately authorized, allows partial amounts during pause, and uses a controlled recovery address. Registered staking custody cannot be seized directly.
+- Liquid `STRN` seizure and `releaseRecovered` were retired in the December 2026 upgrade (`2893157`); both selectors revert with empty data. Registered staking custody protection and `seizureRecipient` configuration remain intact for `sSTRN` compatibility.
 - Custody removal requires zero balance. Recovery configuration cannot bypass custody protection. sSTRN implements claim-level recovery and authorized release; other custody integrations remain separately responsible.
 - Emergency pause and resume permissions are separate. Recovery-address changes and ordinary role administration follow the intended timelock arrangement; default-admin transfer delay is a separate mechanism.
 - Proxy initialization, role-batch targets/calldata and upgrade authority are correct. ABI and ERC-7201 storage compatibility are checked against committed baselines.
