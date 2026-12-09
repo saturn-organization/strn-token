@@ -1,6 +1,8 @@
 # Offline STRN deployment and role setup
 
-The Ethereum input manifest and unapproved operator candidates are documented in [config/README.md](../config/README.md). Run its readiness check before preparing the explicit recipe arguments.
+_Status: `STRN` (`0x72934CD27C70F69C55371EE5C744b27A758882E2`) is deployed on Ethereum mainnet and upgraded to the audited seizure-removed implementation `0xfe039E12c510da47190a920c1b9F539854c4544D` (`2893157`); see [README.md](../README.md) for live addresses and [script/UpgradeSTRN/README.md](../script/UpgradeSTRN/README.md) for the December 2026 upgrade runbook. `script/DeploySTRN.s.sol` and `script/BuildSTRNRoles.s.sol` remain intact as the historical initial-deployment recipes (note that `SEIZER_ROLE` and `RELEASER_ROLE` are now dormant on `STRN` following seizure removal)._
+
+The Ethereum input manifest and historical candidate addresses are documented in [config/README.md](../config/README.md). Run its readiness check before preparing explicit recipe arguments for any fresh deployment.
 
 No script in this package broadcasts, signs, schedules or executes transactions. Use a separately authorized deployment ceremony after independent review. No production chain, recipient or role-holder address is silently chosen.
 

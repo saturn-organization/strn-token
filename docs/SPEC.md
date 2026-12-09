@@ -1,20 +1,20 @@
-# STRN v1 audit-candidate specification
+# STRN specification
 
-Status: engineering audit candidate; not independently audited or deployed. This specification describes STRN behavior, configuration and trust boundaries.
+Status: audited by Pashov Audit Group ([September 2026 initial review](../audits/Pashov-STRN-security-review-2026-09-29.pdf) at `f100437` and [December 2026 seizure-removal review](../audits/Pashov-STRN-seizure-removal-security-review-2026-12-03.pdf) at `2893157`) and deployed on Ethereum mainnet (proxy `0x72934CD27C70F69C55371EE5C744b27A758882E2`, live implementation `0xfe039E12c510da47190a920c1b9F539854c4544D`). This specification describes STRN behavior, configuration and trust boundaries.
 
 ## Requirements and scope
 
 The requirements below define the implementation scope.
 
-| Requirement                                                                                  | Treatment                                                                                       |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Standard ERC20, pause, roles, blacklist/seize, one billion tokens, upgradeable, OpenZeppelin | Implemented                                                                                     |
-| No operational mint/burn                                                                     | Exactly one initial issuance                                                                    |
-| No rebase or value accrual                                                                   | No fee, yield, NAV or transfer callbacks                                                        |
-| Staking and voting                                                                           | sSTRN and liquid timestamp votes implemented; points, Governor and product fees remain separate |
-| Standalone token audit candidate                                                             | Dedicated repository and audit branch                                                           |
-| 1:1 staking principal, no duplicated votes, reserves separate, maturity retains claims/votes | Integration boundary below                                                                      |
-| Governance thresholds                                                                        | Unresolved; no Governor or thresholds implemented                                               |
+| Requirement                                                                                  | Treatment                                                                                          |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Standard ERC20, pause, roles, blacklist, one billion tokens, upgradeable, OpenZeppelin       | Implemented (liquid seizure removed in December 2026 upgrade)                                      |
+| No operational mint/burn                                                                     | Exactly one initial issuance                                                                       |
+| No rebase or value accrual                                                                   | No fee, yield, NAV or transfer callbacks                                                           |
+| Staking and voting                                                                           | sSTRN and liquid timestamp votes implemented; points, Governor and product fees remain separate    |
+| Standalone token repository                                                                  | Dedicated repository, audited commits preserved on `audit/strn-v1` and `audit/strn-remove-seizure` |
+| 1:1 staking principal, no duplicated votes, reserves separate, maturity retains claims/votes | Integration boundary below                                                                         |
+| Governance thresholds                                                                        | Unresolved; no Governor or thresholds implemented                                                  |
 
 Deployment inputs and external integration requirements are identified separately.
 
@@ -38,13 +38,19 @@ Normal transfer/transferFrom: require unpaused and nonblacklisted caller, source
 
 approve uses unmodified OpenZeppelin ERC20 semantics: setting, replacing and revoking approvals remain available while paused or either address is blacklisted; zero spender is still invalid. Existing allowances persist through pause, blacklisting, unblacklisting and seizure. Frozen allowances cannot move funds until restrictions clear; unblacklisting deliberately restores surviving approvals. This avoids unbounded allowance enumeration and custom allowance semantics. Users/operators must understand stale approvals; allowance-epoch invalidation is a separately reviewable policy change, not implemented. Standard ERC20 allowance replacement race remains; clients should use zero-first where appropriate.
 
-pause: PAUSER_ROLE; unpause: UNPAUSER_ROLE; standard Paused/Unpaused events and EnforcedPause/ExpectedPause errors. Pause restricts ordinary movement; approvals, role recovery, blacklist changes, recovery-address configuration, custody configuration, upgrades and seizure remain available.
+pause: PAUSER_ROLE; unpause: UNPAUSER_ROLE; standard Paused/Unpaused events and EnforcedPause/ExpectedPause errors. Pause restricts ordinary movement; approvals, role recovery, blacklist changes, recovery-address configuration, custody configuration and upgrades remain available.
 
-setBlacklisted(account,status): BLACKLISTER_ROLE. Reject address zero and token proxy; reject blacklisting any current DEFAULT_ADMIN_ROLE holder; permit other accounts including operators, staking custody and seizure recipient. An already-blacklisted pending admin cannot accept the role until cleared. Removing a blacklist is always permitted for a valid address. Idempotent updates emit only on change. emit BlacklistUpdated(account indexed, status). Getter isBlacklisted(address). Blacklisting recipient deliberately suspends seizure until restored.
+setBlacklisted(account,status): BLACKLISTER_ROLE. Reject address zero and token proxy; reject blacklisting any current DEFAULT_ADMIN_ROLE holder; permit other accounts including operators, staking custody and `seizureRecipient`. An already-blacklisted pending admin cannot accept the role until cleared. Removing a blacklist is always permitted for a valid address. Idempotent updates emit only on change. emit BlacklistUpdated(account indexed, status). Getter isBlacklisted(address). Blacklisting `seizureRecipient` blocks `StakedSTRN.recoverExcess` transfers to it until restored or rotated.
 
-## Seizure
+## Retired seizure surface and storage preservation
 
-seize(from,amount): SEIZER_ROLE. Source must not be protected staking custody, must currently be blacklisted, must differ from configured seizureRecipient, amount must be positive and no greater than the unseized portion of its balance. Destination must not be blacklisted. No caller-specified destination. `setSeizureRecipient(address)` requires PARAMETER_MANAGER_ROLE and rejects zero, the proxy, blacklisted addresses and protected staking custody. It emits SeizureRecipientUpdated(previousRecipient,newRecipient), including same-address assignments; it changes only future seizure destinations. Registering the current recipient as protected custody is also rejected. Works while paused. Explicitly invokes ERC20Upgradeable.\_update only after these checks: seizure and authorized recovery release intentionally bypass ordinary movement restrictions. Updates the recovery/vote checkpoints and emits Transfer and Seized(operator indexed, from indexed, recipient indexed, amount). Source remains blacklisted; no mint/burn, no allowance consumption/reset. No hooks or external calls. A wrong/lost seizure recipient can be changed by the parameter manager without upgrading. The seizer cannot redirect it unless separately granted parameter-management authority. Blacklister plus seizer can confiscate unprotected, non-admin holders' tokens to that recipient. Admin can grant both roles. No legal-order predicate is enforced.
+Liquid token seizure (`seize(address,uint256)`) and restricted-balance release (`releaseRecovered(address,address,uint256)`) were removed from `src/STRN.sol` in commit `2893157` (live on Ethereum mainnet at implementation `0xfe039E12c510da47190a920c1b9F539854c4544D`). Calls to either retired selector revert with empty data. Every token balance movement now passes strictly through `_update` (enforcing pause, blacklist and available-balance checks) with no privileged transfer-bypass path.
+
+To preserve exact ERC-7201 `STRNStorage` layout compatibility across the transparent-proxy upgrade and maintain `StakedSTRN` interface compatibility without altering deployment scripts:
+
+- `seizureRecipient()` and `setSeizureRecipient(address)` (`PARAMETER_MANAGER_ROLE`) are retained because `StakedSTRN.recoverExcess()` reads `seizureRecipient()` as its surplus destination. `setSeizureRecipient` rejects zero, the proxy, blacklisted addresses and protected staking custody, and emits `SeizureRecipientUpdated(previousRecipient,newRecipient)`.
+- The ERC-7201 storage fields (`recovered`, `recoveredTotal`, `recoveryCheckpoints`) and read-only views (`recoveredBalanceOf`, `recoveredPrincipal`, `getPastRecoveredPrincipal`) remain in place. Because no seizure occurred prior to the upgrade on Ethereum mainnet (`recoveredPrincipal() == 0`) and no writer remains in `STRN.sol`, these values are permanently `0` on mainnet.
+- Role constants `SEIZER_ROLE` and `RELEASER_ROLE`, retired errors (`AccountNotBlacklisted`, `InvalidSeizure`, `InvalidRelease`), and retired events (`Seized`, `RecoveryReleased`) remain declared for storage/ABI/script compatibility; `SEIZER_ROLE` and `RELEASER_ROLE` grant no executable functions on `STRN`.
 
 Custom errors: InvalidAddress(address), AccountBlacklisted(address), AccountNotBlacklisted(address), InvalidSeizure(), CannotBlacklistAdmin(), ProtectedStakingCustody(address), FundedStakingCustody(address), RecoveryBalanceLocked(address), InvalidRelease(), InvalidDelegate(address). Inherited ERC20/ERC6093, access/default-admin, initialization and pause errors are retained. Complete generated ABI is canonical for signatures/events/errors.
 
@@ -54,15 +60,13 @@ After initialized: totalSupply always INITIAL_SUPPLY; sum of balances across all
 
 ## Liquid votes and recovery
 
-STRN uses ERC20Votes from initial deployment, with timestamp clock matching sSTRN, EIP712 domain Saturn/version 1 and signature nonces. Liquid holders explicitly delegate or self-delegate; no automatic self-delegation is performed. Zero delegation opts out. Blacklisted accounts cannot delegate and new delegation to a blacklisted account is rejected; blacklist alone does not erase existing votes or rewrite history. Pause does not freeze delegation. Liquid and sSTRN delegate choices are independent.
+STRN uses ERC20Votes from initial deployment, with timestamp clock matching sSTRN, EIP712 domain Saturn/version 1 and signature nonces. Liquid holders explicitly delegate or self-delegate; no automatic self-delegation is performed. Zero delegation opts out. Blacklisted accounts cannot delegate and new delegation to a blacklisted account is rejected; blacklist alone does not erase existing votes or rewrite history (and following seizure removal, previously delegated votes of a blacklisted holder remain unchanged onchain unless addressed at the governance layer or in a future upgrade). Pause does not freeze delegation. Liquid and sSTRN delegate choices are independent.
 
 Voting units equal balance minus recovered balance, or zero for protected staking custody. Registering custody clears its own outgoing delegation before excluding its units. It cannot subsequently delegate its backing. Other holders may still designate that address as their representative: those are their votes, not votes created by backing. Registration does not erase other holders' independent delegation choices. All backing and donations in registered custody carry zero liquid voting units.
 
-Seizure retains the existing recipient wallet and records the seized amount as a restricted portion of its balance. That portion cannot vote or move through transfer/transferFrom, even after unblacklisting or recipient rotation. Unseized balances in the same wallet remain ordinary balances. Subsequent seizure cannot move its already-recovered portion. Positive self-transfers are subject to the same available-balance guard. Recovery records and aggregate timestamp checkpoints track current/historical seized principal without burning supply.
+Because `seize` and `releaseRecovered` have been removed from `STRN` and Ethereum mainnet upgraded with `recoveredPrincipal() == 0`, `recoveredBalanceOf(account)`, `recoveredPrincipal()`, and `getPastRecoveredPrincipal(timepoint)` are permanently `0` on mainnet while keeping the ERC-7201 storage layout and view ABI intact.
 
-`releaseRecovered(custodian, recipient, amount)` is RELEASER_ROLE-only and immediate, including during pause. It transfers a positive amount no greater than the custodian's recorded recovered balance to an eligible, nonzero, non-proxy, non-staking-custody recipient different from the custodian. The custody source may be blacklisted: release is an explicit recovery operation. Only the released amount becomes ordinary liquid voting units, assigned to the recipient's existing delegate, if any. Wallet ownership, approvals, changing the recovery recipient and SEIZER_ROLE alone cannot release funds. Role administration remains timelocked; individual seizure/release operations do not. RecoveryReleased plus Seized identify transitions for external points cases.
-
-Recovery balances/checkpoints occupy the STRN namespace; Votes, Nonces and EIP712 use their own OpenZeppelin namespaces. The committed ABI/storage baselines cover this implementation. Storage compatibility does NOT make upgrading an already circulating non-voting token safe: that would require a separate checkpoint activation/migration design. No such migration is supplied.
+Recovery balances/checkpoints occupy the STRN namespace; Votes, Nonces and EIP712 use their own OpenZeppelin namespaces. The committed ABI/storage baselines cover the v1 baseline, and `scripts/check-upgrade.cjs` verifies exact ERC-7201 storage compatibility and exact retirement of only `seize` and `releaseRecovered`. Storage compatibility does NOT make upgrading an already circulating non-voting token safe: that would require a separate checkpoint activation/migration design. No such migration is supplied.
 
 ## Staking custody and combined governance
 
@@ -85,7 +89,7 @@ The build uses Solidity 0.8.36 (`8a079791`), optimizer enabled with 200 runs, vi
 - [OpenZeppelin 5.5.0 release](https://github.com/OpenZeppelin/openzeppelin-contracts/releases/tag/v5.5.0)
 - [Solidity 0.8.36 release and fixes](https://github.com/argotorg/solidity/releases/tag/v0.8.36)
 
-Version pins, source inspection and local evidence are authoritative for this candidate; unversioned documentation may change.
+Version pins, source inspection, audit reports and verification evidence are authoritative for this implementation; unversioned documentation may change.
 
 ## Staking specification
 

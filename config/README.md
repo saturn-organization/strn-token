@@ -1,6 +1,8 @@
 # Ethereum deployment configuration
 
-`ethereum.json` is the reviewable Ethereum mainnet input manifest for STRN and sSTRN. It is intentionally **unapproved and incomplete**. Nothing loads private environment files, substitutes a deployer, or broadcasts. Addresses belong in deployment configuration, not token implementations.
+_Note: Ethereum mainnet `STRN` (`0x72934CD27C70F69C55371EE5C744b27A758882E2`, live seizure-removed implementation `0xfe039E12c510da47190a920c1b9F539854c4544D`) and `sSTRN` (`0xeb3d647ab9334e2f9d4e1d929bdaa0bdc0eb6096`, inactive) are deployed; see [README.md](../README.md) for live addresses and [audits/README.md](../audits/README.md) for completed Pashov Audit Group reports. `SEIZER_ROLE` and `RELEASER_ROLE` are dormant on `STRN` following the December 2026 seizure-removal upgrade._
+
+`ethereum.json` is retained as the historical reviewable Ethereum mainnet draft input manifest for `STRN` and `sSTRN` (validated by `scripts/check-deployment-config.py --check-draft`). It is intentionally **unapproved and incomplete**. Nothing loads private environment files, substitutes a deployer, or broadcasts. Addresses belong in deployment configuration, not token implementations.
 
 ## Established governance configuration
 
