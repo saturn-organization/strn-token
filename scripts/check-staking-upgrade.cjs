@@ -73,8 +73,54 @@ function compile(i) {
   );
   return o;
 }
-const output = compile(input),
-  namespaced = compile(oz.makeNamespacedInput(input, output));
+const output = compile(input);
+// Screen constructs implicated by the retrieved compiler bug list for this pin.
+function walk(node, visit) {
+  if (!node || typeof node !== "object") return;
+  visit(node);
+  for (const value of Object.values(node))
+    if (Array.isArray(value)) value.forEach((x) => walk(x, visit));
+    else if (value && typeof value === "object") walk(value, visit);
+}
+const functions = new Map();
+for (const source of Object.values(output.sources))
+  walk(source.ast, (n) => {
+    if (n.nodeType === "FunctionDefinition") functions.set(n.id, n);
+    if (n.nodeType === "FunctionCall" && n.expression?.name === "require")
+      assert.ok(
+        !n.arguments?.[1]?.names?.length,
+        "Affected named custom-error require construct",
+      );
+  });
+const edges = new Map();
+for (const [id, fn] of functions) {
+  const targets = new Set();
+  walk(fn.body, (n) => {
+    if (
+      n.nodeType === "FunctionCall" &&
+      functions.has(n.expression?.referencedDeclaration)
+    )
+      targets.add(n.expression.referencedDeclaration);
+  });
+  edges.set(id, targets);
+}
+function visit(id, active, done) {
+  assert.ok(
+    !active.has(id),
+    "Recursive static call graph needs compiler bug review",
+  );
+  if (done.has(id)) return;
+  active.add(id);
+  for (const next of edges.get(id) || []) visit(next, active, done);
+  active.delete(id);
+  done.add(id);
+}
+const done = new Set();
+for (const id of functions.keys()) visit(id, new Set(), done);
+console.log(
+  "PASS: sSTRN no named-error require calls or recursion in resolved static function graph; viaIR enabled",
+);
+const namespaced = compile(oz.makeNamespacedInput(input, output));
 const validation = oz.validate(
   output,
   oz.solcInputOutputDecoder(input, output),
