@@ -172,10 +172,15 @@ def main():
                 extra_env={"FOUNDRY_SOLC": solc},
             )
             report = json.loads((bundle / (prefix + "slither.json")).read_text())
+            results = report.get("results")
             if (
                 report.get("success") is not True
                 or report.get("error")
-                or not isinstance(report.get("results", {}).get("detectors"), list)
+                or not isinstance(results, dict)
+                or (
+                    "detectors" in results
+                    and not isinstance(results["detectors"], list)
+                )
             ):
                 raise RuntimeError("Slither analysis failed: " + target)
         # Findings require human triage; a successful run is not a clean audit opinion.
