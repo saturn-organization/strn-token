@@ -11,6 +11,35 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+SAFE_ENV_KEYS = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "TZ",
+    "STRN_SOLC",
+    "FOUNDRY_PROFILE",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "VIRTUAL_ENV",
+    "GOPATH",
+    "GOMODCACHE",
+)
+
+
+def sanitized_env(evidence_dir: Path) -> dict[str, str]:
+    env = {key: os.environ[key] for key in SAFE_ENV_KEYS if key in os.environ}
+    env["STRN_EVIDENCE_DIR"] = str(evidence_dir)
+    return env
+
 
 def output(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
@@ -65,12 +94,14 @@ def main():
         raise SystemExit("Commit the reviewed changes before packaging audit evidence.")
     commit = output("git", "rev-parse", "HEAD")
     submodules = output("git", "submodule", "status")
-    if any(line.startswith(("-", "+", "U")) for line in submodules.splitlines()):
+    if not submodules or any(
+        line.startswith(("-", "+", "U")) for line in submodules.splitlines()
+    ):
         raise SystemExit("Initialize submodules at their pinned commits first.")
     base = ROOT / "artifacts"
     base.mkdir(exist_ok=True)
     bundle = Path(tempfile.mkdtemp(prefix=f"audit-{commit[:12]}-", dir=base))
-    env = dict(os.environ, STRN_EVIDENCE_DIR=str(bundle))
+    env = sanitized_env(bundle)
     commands = []
 
     def run(name, args, allowed=(0,), extra_env=None):
@@ -141,7 +172,16 @@ def main():
                 extra_env={"FOUNDRY_SOLC": solc},
             )
             report = json.loads((bundle / (prefix + "slither.json")).read_text())
-            if report.get("success") is not True or report.get("error"):
+            results = report.get("results")
+            if (
+                report.get("success") is not True
+                or report.get("error")
+                or not isinstance(results, dict)
+                or (
+                    "detectors" in results
+                    and not isinstance(results["detectors"], list)
+                )
+            ):
                 raise RuntimeError("Slither analysis failed: " + target)
         # Findings require human triage; a successful run is not a clean audit opinion.
         if output("git", "rev-parse", "HEAD") != commit or output(

@@ -1,43 +1,57 @@
-export RPC_URL PROPOSER ADMIN_TIMELOCK_PROPOSER DEPLOYER_PRIVATE_KEY SCANNER_API_KEY
+export RPC_URL PROPOSER ADMIN_TIMELOCK_PROPOSER
 export STRN_IMPLEMENTATION STRN_UPGRADE_SALT
 export FIREBLOCKS_CHAIN_ID FIREBLOCKS_ASSET_ID FIREBLOCKS_RPC_URL
+
+deploy-dry-run deploy deploy-no-verify execute-dry-run execute require-deployer: export DEPLOYER_PRIVATE_KEY
+deploy require-scanner: export SCANNER_API_KEY
 
 SCRIPT := script/UpgradeSTRN/UpgradeSTRN.s.sol
 DEPLOY := $(SCRIPT):DeploySTRNUpgrade
 UPGRADE := $(SCRIPT):STRNUpgrade
-PROPOSER_ADDR := $(if $(PROPOSER),$(PROPOSER),$(ADMIN_TIMELOCK_PROPOSER))
+FIREBLOCKS_JSON_RPC_VERSION := 0.2.6
+FIREBLOCKS_JSON_RPC ?= npx --yes @fireblocks/fireblocks-json-rpc@$(FIREBLOCKS_JSON_RPC_VERSION)
 
 .PHONY: preflight deploy-dry-run deploy deploy-no-verify propose-dry-run propose status execute-dry-run execute
 .PHONY: require-rpc require-deployer require-scanner require-implementation require-proposer require-fireblocks
 
 preflight: require-rpc
-	@forge script $(DEPLOY) --sig 'preflight()' --rpc-url "$$RPC_URL"
+	@env -u DEPLOYER_PRIVATE_KEY -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(DEPLOY) --sig 'preflight()'
 
 deploy-dry-run: require-rpc require-deployer
-	@forge script $(DEPLOY) --sig 'run()' --rpc-url "$$RPC_URL" -vvvv
+	@env -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(DEPLOY) --sig 'run()' -vv
 
 deploy: require-rpc require-deployer require-scanner
-	@forge script $(DEPLOY) --sig 'run()' --rpc-url "$$RPC_URL" \
-		--broadcast --verify --etherscan-api-key "$$SCANNER_API_KEY" --slow -vvvv
+	@ETH_RPC_URL="$$RPC_URL" ETHERSCAN_API_KEY="$$SCANNER_API_KEY" \
+		forge script $(DEPLOY) --sig 'run()' --broadcast --verify --slow -vv
 
 deploy-no-verify: require-rpc require-deployer
-	@forge script $(DEPLOY) --sig 'run()' --rpc-url "$$RPC_URL" --broadcast --slow -vvvv
+	@env -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(DEPLOY) --sig 'run()' --broadcast --slow -vv
 
 propose-dry-run: require-rpc require-implementation require-proposer
-	@forge script $(UPGRADE) --sig 'propose()' --rpc-url "$$RPC_URL" --sender "$(PROPOSER_ADDR)" -vvvv
+	@proposer="$${PROPOSER:-$$ADMIN_TIMELOCK_PROPOSER}"; \
+	env -u DEPLOYER_PRIVATE_KEY -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(UPGRADE) --sig 'propose()' --sender "$$proposer" -vv
 
 propose: require-implementation require-proposer require-fireblocks
-	@npx @fireblocks/fireblocks-json-rpc --http -- forge script $(UPGRADE) --sig 'propose()' \
-		--sender "$(PROPOSER_ADDR)" --slow --broadcast --unlocked --rpc-url {}
+	@proposer="$${PROPOSER:-$$ADMIN_TIMELOCK_PROPOSER}"; \
+	env -u DEPLOYER_PRIVATE_KEY -u SCANNER_API_KEY \
+		$(FIREBLOCKS_JSON_RPC) --http -- forge script $(UPGRADE) --sig 'propose()' \
+			--sender "$$proposer" --slow --broadcast --unlocked --rpc-url {}
 
 status: require-rpc require-implementation
-	@forge script $(UPGRADE) --sig 'status()' --rpc-url "$$RPC_URL"
+	@env -u DEPLOYER_PRIVATE_KEY -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(UPGRADE) --sig 'status()'
 
 execute-dry-run: require-rpc require-implementation require-deployer
-	@forge script $(UPGRADE) --sig 'execute()' --rpc-url "$$RPC_URL" -vvvv
+	@env -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(UPGRADE) --sig 'execute()' -vv
 
 execute: require-rpc require-implementation require-deployer
-	@forge script $(UPGRADE) --sig 'execute()' --rpc-url "$$RPC_URL" --broadcast --slow -vvvv
+	@env -u SCANNER_API_KEY ETH_RPC_URL="$$RPC_URL" \
+		forge script $(UPGRADE) --sig 'execute()' --broadcast --slow -vv
 
 require-rpc:
 	@test -n "$$RPC_URL" || { echo 'Set RPC_URL to an Ethereum mainnet RPC' >&2; exit 1; }
@@ -49,10 +63,11 @@ require-scanner:
 	@test -n "$$SCANNER_API_KEY" || { echo 'Set SCANNER_API_KEY for Etherscan verification (or run deploy-no-verify)' >&2; exit 1; }
 
 require-implementation:
-	@test -n "$$STRN_IMPLEMENTATION" || { echo 'Set STRN_IMPLEMENTATION to the confirmed implementation address' >&2; exit 1; }
+	@printf '%s\n' "$$STRN_IMPLEMENTATION" | grep -Eq '^0x[0-9a-fA-F]{40}$$' || { echo 'Set STRN_IMPLEMENTATION to the confirmed 0x-prefixed implementation address' >&2; exit 1; }
 
 require-proposer:
-	@test -n "$(PROPOSER_ADDR)" || { echo 'Set PROPOSER (or ADMIN_TIMELOCK_PROPOSER) to the Ethereum Fireblocks proposer' >&2; exit 1; }
+	@proposer="$${PROPOSER:-$$ADMIN_TIMELOCK_PROPOSER}"; \
+	printf '%s\n' "$$proposer" | grep -Eq '^0x[0-9a-fA-F]{40}$$' || { echo 'Set PROPOSER (or ADMIN_TIMELOCK_PROPOSER) to a valid 0x-prefixed Ethereum Fireblocks proposer address' >&2; exit 1; }
 
 require-fireblocks:
 	@test "$$FIREBLOCKS_CHAIN_ID" = "1" || { echo 'FIREBLOCKS_CHAIN_ID must be 1' >&2; exit 1; }
